@@ -108,3 +108,26 @@ func TestBuildChatHTTPRequest_AuthHeader_AzureLegacy(t *testing.T) {
 		t.Errorf("expected no Authorization header for Azure Legacy, got %q", req.Header.Get("Authorization"))
 	}
 }
+
+// TestBuildChatHTTPRequest_AuthHeader_CustomHeader_Whitespace verifies that
+// leading/trailing whitespace in ai:apikeyheader is trimmed before the header
+// is set, preventing transport-level errors from invalid header keys.
+func TestBuildChatHTTPRequest_AuthHeader_CustomHeader_Whitespace(t *testing.T) {
+	chatOpts := makeTestChatOpts(uctypes.AIProvider_Custom, testEndpoint, "my-secret-key", "  x-api-key  ")
+
+	req, err := buildChatHTTPRequest(context.Background(), []ChatRequestMessage{}, chatOpts)
+	if err != nil {
+		t.Fatalf("buildChatHTTPRequest returned error: %v", err)
+	}
+
+	if req.Header.Get("x-api-key") != "my-secret-key" {
+		t.Errorf("expected trimmed x-api-key header to be 'my-secret-key', got %q", req.Header.Get("x-api-key"))
+	}
+	// The whitespace-padded header name should not be present
+	if req.Header.Get("  x-api-key  ") != "" {
+		t.Errorf("expected no header with whitespace-laden name, got %q", req.Header.Get("  x-api-key  "))
+	}
+	if req.Header.Get("Authorization") != "" {
+		t.Errorf("expected no Authorization header, got %q", req.Header.Get("Authorization"))
+	}
+}
