@@ -22,6 +22,9 @@ manifests/
 .env
 out
 .kilocode/package-lock.json
+.kilocode/tasks/
+.pi/
+AGENTS.md
 
 # Yarn Modern
 .pnp.*

@@ -126,6 +126,7 @@ func getWaveAISettings(premium bool, builderMode bool, rtInfo waveobj.ObjRTInfo,
 		ProxyURL:      config.ProxyURL,
 		Capabilities:  config.Capabilities,
 		WaveAIPremium: config.WaveAIPremium,
+		APIKeyHeader:  config.APIKeyHeader,
 	}
 	if apiToken != "" {
 		opts.APIToken = apiToken
@@ -682,21 +683,30 @@ func WaveAIPostMessageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Determine if the mode supports tools. Some enterprise gateways (e.g., SDC)
+	// don't support tools or web search in their API format, so we gate these
+	// on the "tools" capability to avoid 400 errors from the gateway.
+	supportsTools := aiOpts.HasCapability(uctypes.AICapabilityTools)
+
 	// Call the core WaveAIPostMessage function
 	chatOpts := uctypes.WaveChatOpts{
 		ChatId:               req.ChatID,
 		ClientId:             wstore.GetClientId(),
 		Config:               *aiOpts,
 		WidgetAccess:         req.WidgetAccess,
-		AllowNativeWebSearch: true,
+		AllowNativeWebSearch: supportsTools,
 		BuilderId:            req.BuilderId,
 		BuilderAppId:         req.BuilderAppId,
 	}
-	chatOpts.SystemPrompt = getSystemPrompt(chatOpts.Config.APIType, chatOpts.Config.Model, chatOpts.BuilderId != "", chatOpts.Config.HasCapability(uctypes.AICapabilityTools), chatOpts.WidgetAccess)
+	chatOpts.SystemPrompt = getSystemPrompt(chatOpts.Config.APIType, chatOpts.Config.Model, chatOpts.BuilderId != "", supportsTools, chatOpts.WidgetAccess)
 
 	if req.TabId != "" {
 		chatOpts.TabStateGenerator = func() (string, []uctypes.ToolDefinition, string, error) {
 			tabState, tabTools, err := GenerateTabStateAndTools(r.Context(), req.TabId, req.WidgetAccess, &chatOpts)
+			// If the mode doesn't support tools, don't send them to avoid 400 errors from gateways that don't support tools
+			if !supportsTools {
+				tabTools = nil
+			}
 			return tabState, tabTools, req.TabId, err
 		}
 	}
